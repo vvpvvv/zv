@@ -1,0 +1,519 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Grid, 
+  Users, 
+  UserMinus, 
+  Shuffle, 
+  RotateCcw, 
+  Trash2, 
+  AlertCircle, 
+  CheckCircle2, 
+  HelpCircle,
+  Sparkles,
+  Type,
+  Binary
+} from 'lucide-react';
+
+export default function App() {
+  // 상태 관리
+  const [rows, setRows] = useState(6);
+  const [cols, setCols] = useState(6);
+  const [inputMode, setInputMode] = useState('number'); // 'number' (번호만) 또는 'names' (이름 직접 입력)
+  const [studentCount, setStudentCount] = useState(24);
+  const [studentNamesInput, setStudentNamesInput] = useState(
+    "김민준, 이서연, 박예준, 최아린, 정도윤, 강서윤, 조하준, 윤지우, 장주원, 임채원, 한지호, 오지아, 서준우, 신다은, 권도현, 황지안, 안우진, 송하은, 전민재, 홍수아, 유태오, 양설아, 백시우, 고예린"
+  );
+  
+  const [grid, setGrid] = useState([]);
+  const [isShuffling, setIsShuffling] = useState(false);
+  const [errorMessage, setErrorMessage] = useState(null);
+  const [successMessage, setSuccessMessage] = useState(null);
+
+  // 초기 그리드 생성
+  useEffect(() => {
+    generateGrid(rows, cols);
+  }, []);
+
+  // 그리드 생성 함수
+  const generateGrid = (r, c) => {
+    const newGrid = [];
+    for (let i = 0; i < r; i++) {
+      for (let j = 0; j < c; j++) {
+        newGrid.push({
+          id: `seat-${i}-${j}`,
+          row: i,
+          col: j,
+          isDisabled: false, // 앉지 않는 자리 여부
+          assignedStudent: null // 배치된 학생 정보 (이름 또는 번호)
+        });
+      }
+    }
+    setGrid(newGrid);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+  };
+
+  // 행/열 수 변경 핸들러
+  const handleDimensionChange = (newRows, newCols) => {
+    const r = Math.max(1, Math.min(15, newRows));
+    const c = Math.max(1, Math.min(15, newCols));
+    setRows(r);
+    setCols(c);
+    generateGrid(r, c);
+  };
+
+  // 특정 좌석 클릭 시 제외/활성화 토글
+  const handleSeatClick = (seatId) => {
+    if (isShuffling) return;
+    
+    setGrid(prevGrid => 
+      prevGrid.map(seat => {
+        if (seat.id === seatId) {
+          // 제외 상태로 바꿀 때는 기존 배치된 학생 정보는 초기화
+          return { 
+            ...seat, 
+            isDisabled: !seat.isDisabled,
+            assignedStudent: null
+          };
+        }
+        return seat;
+      })
+    );
+    setErrorMessage(null);
+  };
+
+  // 학생 데이터 목록 정제해서 가져오기
+  const getStudentList = () => {
+    if (inputMode === 'number') {
+      const count = Math.max(1, studentCount);
+      return Array.from({ length: count }, (_, i) => `${i + 1}번`);
+    } else {
+      return studentNamesInput
+        .split(/[\n,]+/)
+        .map(name => name.trim())
+        .filter(name => name.length > 0);
+    }
+  };
+
+  // 랜덤 자리 배치 실행
+  const handleShuffle = () => {
+    const students = getStudentList();
+    const availableSeats = grid.filter(seat => !seat.isDisabled);
+
+    // 유효성 검사
+    if (students.length === 0) {
+      setErrorMessage("배치할 학생이 없습니다. 번호를 지정하거나 이름을 입력해주세요.");
+      return;
+    }
+
+    if (availableSeats.length < students.length) {
+      setErrorMessage(
+        `좌석이 부족합니다! (필요 좌석: ${students.length}개 / 현재 사용 가능한 좌석: ${availableSeats.length}개)\n교실 크기를 키우거나 제외된 좌석을 클릭해 활성화해 주세요.`
+      );
+      return;
+    }
+
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setIsShuffling(true);
+
+    // 역동적인 셔플 효과 구현 (0.8초 동안 무작위 배치 잔상 보여주기)
+    let shuffleCount = 0;
+    const interval = setInterval(() => {
+      setGrid(prevGrid => {
+        const tempStudents = [...students];
+        // 피셔-예이츠 셔플로 학생 섞기
+        for (let i = tempStudents.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [tempStudents[i], tempStudents[j]] = [tempStudents[j], tempStudents[i]];
+        }
+
+        let studentIdx = 0;
+        return prevGrid.map(seat => {
+          if (seat.isDisabled) return seat;
+          if (studentIdx < tempStudents.length) {
+            return { ...seat, assignedStudent: tempStudents[studentIdx++] };
+          }
+          return { ...seat, assignedStudent: null };
+        });
+      });
+
+      shuffleCount++;
+      if (shuffleCount > 6) {
+        clearInterval(interval);
+        
+        // 최종 진짜 배치 확정
+        setGrid(prevGrid => {
+          const finalStudents = [...students];
+          for (let i = finalStudents.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [finalStudents[i], finalStudents[j]] = [finalStudents[j], finalStudents[i]];
+          }
+
+          let studentIdx = 0;
+          return prevGrid.map(seat => {
+            if (seat.isDisabled) return seat;
+            if (studentIdx < finalStudents.length) {
+              return { ...seat, assignedStudent: finalStudents[studentIdx++] };
+            }
+            return { ...seat, assignedStudent: null };
+          });
+        });
+
+        setIsShuffling(false);
+        setSuccessMessage("모든 자리가 무작위로 공정하게 배치되었습니다! ✨");
+      }
+    }, 120);
+  };
+
+  // 학생 배치만 초기화 (제외 좌석 설정은 유지)
+  const handleResetAssignments = () => {
+    setGrid(prevGrid => prevGrid.map(seat => ({ ...seat, assignedStudent: null })));
+    setErrorMessage(null);
+    setSuccessMessage(null);
+  };
+
+  // 제외 좌석까지 전부 초기화
+  const handleResetAll = () => {
+    generateGrid(rows, cols);
+  };
+
+  // 통계 계산
+  const totalSeats = grid.length;
+  const disabledSeats = grid.filter(s => s.isDisabled).length;
+  const availableSeats = totalSeats - disabledSeats;
+  const currentStudentsList = getStudentList();
+  const studentsToPlaceCount = currentStudentsList.length;
+  const remainingSeats = availableSeats - studentsToPlaceCount;
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans p-4 md:p-8">
+      <div className="max-w-6xl mx-auto">
+        
+        {/* 상단 타이틀 헤더 */}
+        <header className="mb-8 text-center md:text-left flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+          <div>
+            <h1 className="text-3xl font-extrabold text-indigo-900 flex items-center justify-center md:justify-start gap-2">
+              <Sparkles className="text-amber-500 fill-amber-500 w-8 h-8" />
+              스마트 교실 자리 배치기
+            </h1>
+            <p className="text-slate-500 mt-1">앉지 않을 자리를 직접 제외하고 학생들을 무작위로 공정하게 배치해 보세요.</p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={handleResetAll}
+              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" />
+              전체 초기화
+            </button>
+          </div>
+        </header>
+
+        {/* 메인 레이아웃 Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          
+          {/* 왼쪽: 컨트롤 패널 (5 cols) */}
+          <section className="lg:col-span-5 flex flex-col gap-6">
+            
+            {/* 1. 교실 크기 조절 카드 */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+              <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <Grid className="text-indigo-600 w-5 h-5" />
+                1. 교실 크기 조절
+              </h2>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">가로 칸 수 (열)</label>
+                  <div className="flex items-center">
+                    <button 
+                      onClick={() => handleDimensionChange(rows, cols - 1)}
+                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-l-lg border border-slate-200 transition-colors"
+                    >-</button>
+                    <input 
+                      type="number" 
+                      min="1" 
+                      max="15"
+                      value={cols}
+                      onChange={(e) => handleDimensionChange(rows, parseInt(e.target.value) || 1)}
+                      className="w-full text-center py-2 border-y border-slate-200 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button 
+                      onClick={() => handleDimensionChange(rows, cols + 1)}
+                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-r-lg border border-slate-200 transition-colors"
+                    >+</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">세로 칸 수 (행)</label>
+                  <div className="flex items-center">
+                    <button 
+                      onClick={() => handleDimensionChange(rows - 1, cols)}
+                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-l-lg border border-slate-200 transition-colors"
+                    >-</button>
+                    <input 
+                      type="number" 
+                      min="1" 
+                      max="15"
+                      value={rows}
+                      onChange={(e) => handleDimensionChange(parseInt(e.target.value) || 1, cols)}
+                      className="w-full text-center py-2 border-y border-slate-200 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button 
+                      onClick={() => handleDimensionChange(rows + 1, cols)}
+                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-r-lg border border-slate-200 transition-colors"
+                    >+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 p-3 bg-slate-50 rounded-xl flex items-start gap-2 text-xs text-slate-500 leading-relaxed">
+                <HelpCircle className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span>우측 교실 배치도에서 자리를 <strong>클릭</strong>하면 통로나 사물함 공간 등 학생들이 <strong>앉지 않는 자리로 차단(제외)</strong>할 수 있습니다.</span>
+              </div>
+            </div>
+
+            {/* 2. 학생 정보 입력 카드 */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+              <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <Users className="text-indigo-600 w-5 h-5" />
+                2. 학생 정보 설정
+              </h2>
+
+              {/* 입력 모드 스위치 */}
+              <div className="flex bg-slate-100 p-1 rounded-xl mb-4">
+                <button
+                  type="button"
+                  onClick={() => setInputMode('number')}
+                  className={`flex-1 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-1.5 ${inputMode === 'number' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                >
+                  <Binary className="w-4 h-4" />
+                  학생 수 입력 (번호로 배치)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode('names')}
+                  className={`flex-1 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-1.5 ${inputMode === 'names' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                >
+                  <Type className="w-4 h-4" />
+                  이름 직접 입력
+                </button>
+              </div>
+
+              {/* 번호 배치 모드 입력칸 */}
+              {inputMode === 'number' && (
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-slate-600">학급 총 학생 수</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={studentCount}
+                    onChange={(e) => setStudentCount(Math.max(1, parseInt(e.target.value) || 0))}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-lg font-bold text-slate-800"
+                  />
+                  <p className="text-xs text-slate-400">1번부터 차례대로 번호가 부여되어 자리에 무작위로 들어갑니다.</p>
+                </div>
+              )}
+
+              {/* 이름 직접 지정 모드 입력칸 */}
+              {inputMode === 'names' && (
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-slate-600 flex justify-between">
+                    <span>이름 목록 입력</span>
+                    <span className="text-xs text-indigo-600 font-semibold">{currentStudentsList.length}명 감지됨</span>
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={studentNamesInput}
+                    onChange={(e) => setStudentNamesInput(e.target.value)}
+                    placeholder="예: 홍길동, 임꺽정, 장길산..."
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-slate-700 leading-relaxed resize-none"
+                  />
+                  <p className="text-xs text-slate-400">이름은 쉼표(,)나 줄바꿈(Enter)으로 구분하여 입력해주세요.</p>
+                </div>
+              )}
+            </div>
+
+            {/* 3. 대시보드 (정보 안내) */}
+            <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-sm">
+              <h3 className="text-md font-bold text-slate-300 mb-4 flex items-center gap-1.5">
+                📊 현재 배치 현황판
+              </h3>
+              <div className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
+                <div>
+                  <p className="text-slate-400 text-xs font-semibold uppercase">전체 좌석 크기</p>
+                  <p className="text-2xl font-black text-white mt-1">{totalSeats} <span className="text-xs font-normal text-slate-300">석 ({rows}x{cols})</span></p>
+                </div>
+                <div>
+                  <p className="text-slate-400 text-xs font-semibold uppercase">제외한 좌석</p>
+                  <p className={`text-2xl font-black mt-1 ${disabledSeats > 0 ? 'text-amber-400' : 'text-slate-400'}`}>{disabledSeats} <span className="text-xs font-normal text-slate-300">석</span></p>
+                </div>
+                <div>
+                  <p className="text-slate-400 text-xs font-semibold uppercase">배치 가능 좌석</p>
+                  <p className="text-2xl font-black text-emerald-400 mt-1">{availableSeats} <span className="text-xs font-normal text-slate-300">석</span></p>
+                </div>
+                <div>
+                  <p className="text-slate-400 text-xs font-semibold uppercase">배치할 학생 수</p>
+                  <p className="text-2xl font-black text-sky-400 mt-1">{studentsToPlaceCount} <span className="text-xs font-normal text-slate-300">명</span></p>
+                </div>
+              </div>
+
+              {/* 안내 메시지 및 남은 자리 */}
+              <div className="mt-5 pt-4 border-t border-slate-800 text-xs flex justify-between items-center text-slate-400">
+                <span>남은 빈 좌석 수</span>
+                <span className={`text-sm font-bold ${remainingSeats < 0 ? 'text-rose-400' : 'text-slate-200'}`}>
+                  {remainingSeats < 0 ? `자리가 부족합니다 (${Math.abs(remainingSeats)}석 부족)` : `${remainingSeats}석 남음`}
+                </span>
+              </div>
+            </div>
+
+            {/* 실행 버튼 세트 */}
+            <div className="flex flex-col gap-3">
+              <button
+                onClick={handleShuffle}
+                disabled={isShuffling || remainingSeats < 0}
+                className={`w-full py-4 px-6 rounded-2xl text-white font-bold text-lg flex items-center justify-center gap-2 shadow-lg shadow-indigo-100 transition-all transform hover:-translate-y-0.5 active:translate-y-0 ${isShuffling || remainingSeats < 0 ? 'bg-slate-300 shadow-none cursor-not-allowed' : 'bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800'}`}
+              >
+                <Shuffle className={`w-5 h-5 ${isShuffling ? 'animate-spin' : ''}`} />
+                {isShuffling ? "자리를 공정하게 배치 중..." : "새로운 자리 무작위 배치!"}
+              </button>
+
+              <button
+                onClick={handleResetAssignments}
+                disabled={isShuffling}
+                className="w-full py-2.5 px-6 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-sm transition-colors flex items-center justify-center gap-1.5"
+              >
+                <UserMinus className="w-4 h-4" />
+                배치된 학생만 초기화 (제외 좌석은 유지)
+              </button>
+            </div>
+
+          </section>
+
+          {/* 오른쪽: 실시간 교실 배치도 (7 cols) */}
+          <section className="lg:col-span-7 flex flex-col">
+            
+            {/* 알림 메시지 영역 */}
+            {errorMessage && (
+              <div className="mb-4 bg-rose-50 border-l-4 border-rose-500 text-rose-800 p-4 rounded-xl flex items-start gap-3 shadow-sm">
+                <AlertCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold">배치 오류</h4>
+                  <p className="text-sm mt-0.5 whitespace-pre-line">{errorMessage}</p>
+                </div>
+              </div>
+            )}
+
+            {successMessage && (
+              <div className="mb-4 bg-emerald-50 border-l-4 border-emerald-500 text-emerald-800 p-4 rounded-xl flex items-start gap-3 shadow-sm">
+                <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold">배치 완료</h4>
+                  <p className="text-sm mt-0.5">{successMessage}</p>
+                </div>
+              </div>
+            )}
+
+            {/* 교실 보드 */}
+            <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-100 flex-1 flex flex-col">
+              
+              {/* 앞쪽(교탁/칠판) 가이드라인 */}
+              <div className="relative mb-10 text-center">
+                <div className="h-2 w-1/2 bg-slate-300 rounded-full mx-auto shadow-inner"></div>
+                <div className="inline-block bg-slate-800 text-slate-100 text-xs px-6 py-1 rounded-b-lg font-bold uppercase tracking-widest shadow-sm">
+                  칠 판 (Front)
+                </div>
+                
+                {/* 교탁 표시 */}
+                <div className="w-24 h-10 bg-amber-100 border border-amber-300 rounded mx-auto mt-4 flex items-center justify-center text-amber-800 text-xs font-extrabold shadow-sm">
+                  교탁 👨‍🏫
+                </div>
+              </div>
+
+              {/* 반응형 래퍼: 스크롤 방지를 위해 화면 크기에 맞게 패딩과 배치 유연화 */}
+              <div className="flex-1 flex items-center justify-center">
+                {/* 동적 Grid 레이아웃 */}
+                <div 
+                  className="grid gap-2 md:gap-3 w-full"
+                  style={{
+                    gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                    maxHeight: '600px'
+                  }}
+                >
+                  {grid.map((seat) => {
+                    const isSeatDisabled = seat.isDisabled;
+                    const student = seat.assignedStudent;
+
+                    return (
+                      <button
+                        key={seat.id}
+                        disabled={isShuffling}
+                        onClick={() => handleSeatClick(seat.id)}
+                        className={`
+                          relative aspect-[4/3] rounded-xl flex flex-col justify-between p-1.5 md:p-2.5 text-center transition-all duration-200 border-2 outline-none
+                          ${isSeatDisabled 
+                            ? 'bg-slate-100 border-dashed border-slate-300 text-slate-400 hover:bg-slate-200 cursor-pointer overflow-hidden' 
+                            : student 
+                              ? 'bg-white border-indigo-600 text-indigo-900 shadow-md transform hover:scale-[1.03] hover:z-10' 
+                              : 'bg-indigo-50/40 border-slate-200 text-slate-400 hover:bg-indigo-50 hover:border-indigo-300 cursor-pointer'
+                          }
+                        `}
+                      >
+                        {/* 디스에이블 좌석용 대각선 패턴 오버레이 */}
+                        {isSeatDisabled && (
+                          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(-45deg,#000,#000_10px,#fff_10px,#fff_20px)] pointer-events-none"></div>
+                        )}
+
+                        {/* 행/열 인덱스 표시 (보조 정보) */}
+                        <span className="text-[9px] md:text-xs font-semibold text-slate-400">
+                          {seat.row + 1}-{seat.col + 1}
+                        </span>
+
+                        {/* 중앙 내용 표시 */}
+                        <div className="flex-1 flex items-center justify-center">
+                          {isSeatDisabled ? (
+                            <span className="text-[10px] md:text-xs font-semibold text-slate-400 tracking-tight">앉지 않음</span>
+                          ) : student ? (
+                            <span className="text-xs md:text-base font-extrabold tracking-tight break-all">
+                              {student}
+                            </span>
+                          ) : (
+                            <span className="text-[9px] md:text-xs text-slate-300 font-medium">빈자리</span>
+                          )}
+                        </div>
+
+                        {/* 하단 장식선 (자리가 차면 이쁘게 색칠됨) */}
+                        <div className={`h-1 w-full rounded-full ${isSeatDisabled ? 'bg-slate-300' : student ? 'bg-indigo-600' : 'bg-transparent'}`}></div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 하단 범례 안내 */}
+              <div className="mt-8 pt-4 border-t border-slate-100 flex flex-wrap justify-center gap-6 text-xs text-slate-500 font-medium">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-4 h-3 rounded bg-indigo-50/40 border border-slate-200 inline-block"></span>
+                  <span>배치 가능한 빈 자리</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-4 h-3 rounded bg-white border-2 border-indigo-600 inline-block"></span>
+                  <span>배치 완료된 좌석</span>
+                </div>
+                <div className="flex items-center gap-1.5 relative overflow-hidden">
+                  <span className="w-4 h-3 rounded bg-slate-100 border border-dashed border-slate-300 inline-block"></span>
+                  <span>통로 / 제외 공간</span>
+                </div>
+              </div>
+
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </div>
+  );
+}
